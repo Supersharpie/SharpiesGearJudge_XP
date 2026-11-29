@@ -636,6 +636,8 @@ local function RefreshGearScore()
 
     -- Per-level log. Re-baselines when the weight profile changes so the delta never compares two scales.
     SGJ_XP_DB.ScoreLog = SGJ_XP_DB.ScoreLog or {}
+    -- a log saved while the game gave no realm name ("<name>-Local") moves to the real key (core 3.9.4)
+    if MSC.MigrateLocalRealmKey then MSC.MigrateLocalRealmKey(SGJ_XP_DB.ScoreLog) end
     local charKey = GetCharKey()
     local legacy = LegacyCharKey()
     if not SGJ_XP_DB.ScoreLog[charKey] and legacy ~= charKey and SGJ_XP_DB.ScoreLog[legacy] then

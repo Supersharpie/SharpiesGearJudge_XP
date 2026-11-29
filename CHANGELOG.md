@@ -1,5 +1,12 @@
 # Sharpie's Gear Judge [XP Bar] - Version History
 
+## 🚀 v1.1.9
+
+### 🐛 Fixes
+- The gear score log of a character saved while the game gave no realm name moves to the real realm once it's known (needs Gear Judge 3.9.4).
+
+---
+
 ## 🚀 v1.1.8
 
 ### 🐛 Fixes
