@@ -1,5 +1,20 @@
 # Sharpie's Gear Judge [XP Bar] - Version History
 
+## 🚀 v1.2.0
+
+### ✨ New
+- Works with **Sharpie's Leveling Guide** (WoW Forever). With the guide installed:
+  - A sky-blue section on the bar shows where the quests the guide sends you to next will take you, beyond the quests you've already finished.
+  - When the guide asks you to reach a level before moving on, a marker on the bar shows the spot, and the tooltip gives the XP and the time left to get there.
+  - The tooltip shows the steps left in the guide's chapter and about how long they will take.
+  - The guide shows the bar's XP per hour, so both agree.
+  - New options: show the guide's turn-ins on the bar, and their color.
+
+### 🔧 Changed
+- Rested XP is now a strip along the bottom of the bar, so the quest turn-in sections keep their own colors.
+
+---
+
 ## 🚀 v1.1.9
 
 ### 🐛 Fixes

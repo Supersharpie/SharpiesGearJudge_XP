@@ -29,6 +29,10 @@ local questXPTotal = 0
 local lockedUpgrades = {}   -- Bag upgrades you're too low level to equip
 local readyQuests = { count = 0, xp = 0, upgrades = 0, hasXPData = false }
 local bandShift = nil       -- Upcoming leveling weight-band change
+-- Sharpie's Leveling Guide (optional): its upcoming turn-ins, XP goal and chapter progress
+local guideTurnins = { count = 0, xp = 0, notAccepted = 0 }
+local guideGoal, guideChapter = nil, nil
+local GUIDE_LOOKAHEAD = 10   -- steps
 local gearScore = nil       -- Current character score from the main addon
 
 local function GetMaxLevel()
@@ -125,9 +129,28 @@ SGJ_XP.QuestBar:SetStatusBarTexture("Interface\\TargetingFrame\\UI-StatusBar")
 SGJ_XP.QuestBar:GetStatusBarTexture():SetHorizTile(false)
 SGJ_XP.QuestBar:SetFrameLevel(SGJ_XP.RestedBar:GetFrameLevel() + 1)
 
+-- Leveling Guide projection: where the bar lands after the guide's next turn-ins (only with the guide loaded)
+SGJ_XP.GuideBar = CreateFrame("StatusBar", nil, SGJ_XP)
+SGJ_XP.GuideBar:SetAllPoints()
+SGJ_XP.GuideBar:SetStatusBarTexture("Interface\\TargetingFrame\\UI-StatusBar")
+SGJ_XP.GuideBar:GetStatusBarTexture():SetHorizTile(false)
+SGJ_XP.GuideBar:Hide()
+
+-- Order from the back: guide projection, quest projection, the rested strip, your XP. Rested is a thin strip along
+-- the bottom (sized in UpdateTicks), so it no longer tints the projections drawn over it.
+SGJ_XP.GuideBar:SetFrameLevel(SGJ_XP:GetFrameLevel() + 1)
+SGJ_XP.QuestBar:SetFrameLevel(SGJ_XP:GetFrameLevel() + 2)
+SGJ_XP.RestedBar:SetFrameLevel(SGJ_XP:GetFrameLevel() + 3)
+
 SGJ_XP.Bar = CreateFrame("StatusBar", nil, SGJ_XP)
 SGJ_XP.Bar:SetAllPoints()
-SGJ_XP.Bar:SetFrameLevel(SGJ_XP.QuestBar:GetFrameLevel() + 1)
+SGJ_XP.Bar:SetFrameLevel(SGJ_XP:GetFrameLevel() + 4)
+
+-- Leveling Guide XP goal ("reach level 12 before moving on"): a marker where that falls on this level
+SGJ_XP.GoalMark = SGJ_XP.Bar:CreateTexture(nil, "OVERLAY", nil, 2)
+SGJ_XP.GoalMark:SetColorTexture(0.25, 0.85, 1, 0.95)
+SGJ_XP.GoalMark:SetWidth(2)
+SGJ_XP.GoalMark:Hide()
 SGJ_XP.Bar:SetStatusBarTexture("Interface\\TargetingFrame\\UI-StatusBar")
 SGJ_XP.Bar:GetStatusBarTexture():SetHorizTile(false)
 
@@ -267,6 +290,12 @@ local function UpdateTicks()
             tick:Hide()
         end
     end
+
+    -- Rested: a strip along the bottom third of the bar
+    SGJ_XP.RestedBar:ClearAllPoints()
+    SGJ_XP.RestedBar:SetPoint("BOTTOMLEFT", SGJ_XP, "BOTTOMLEFT", 0, 0)
+    SGJ_XP.RestedBar:SetPoint("BOTTOMRIGHT", SGJ_XP, "BOTTOMRIGHT", 0, 0)
+    SGJ_XP.RestedBar:SetHeight(math.max(2, math.floor(height * 0.3 + 0.5)))
 
     -- Keep the unlock marker square with the bar
     local size = math.max(12, math.min(28, height))
@@ -624,6 +653,49 @@ local function ScanReadyQuests()
     return result
 end
 
+-- The guide's next turn-ins that aren't ready yet (ready ones are in readyQuests): their XP from the quest log.
+-- Quests the guide hands in but you haven't picked up yet can't be priced: counted apart.
+local function ScanGuide()
+    local api = _G.SharpiesLevelingGuideAPI
+    local out = { count = 0, xp = 0, notAccepted = 0 }
+    guideGoal, guideChapter = nil, nil
+    if not (api and api.IsReady and api.IsReady()) then return out end
+    local okG, goal = pcall(api.GetXPGoal)
+    guideGoal = okG and goal or nil
+    local okC, ch = pcall(api.GetChapterProgress)
+    guideChapter = okC and ch or nil
+    local okT, qids = pcall(api.GetUpcomingTurnins, GUIDE_LOOKAHEAD)
+    if not (okT and qids) or #qids == 0 then return out end
+    local want = {}
+    for _, q in ipairs(qids) do want[q] = true end
+    local QL = C_QuestLog
+    local inLog = {}
+    if QL and QL.GetNumQuestLogEntries and QL.GetInfo then
+        local prev = QL.GetSelectedQuest and QL.GetSelectedQuest()
+        for i = 1, QL.GetNumQuestLogEntries() do
+            local info = QL.GetInfo(i)
+            local q = info and not info.isHeader and info.questID
+            if q and want[q] then
+                inLog[q] = true
+                if not (QL.IsComplete and QL.IsComplete(q)) and GetQuestLogRewardXP then
+                    if QL.SetSelectedQuest then QL.SetSelectedQuest(q) end
+                    local ok, xp = pcall(GetQuestLogRewardXP, q)
+                    if not (ok and xp) then ok, xp = pcall(GetQuestLogRewardXP) end
+                    if ok and xp and xp > 0 then
+                        out.count = out.count + 1
+                        out.xp = out.xp + xp
+                    end
+                end
+            end
+        end
+        if QL.SetSelectedQuest and prev then QL.SetSelectedQuest(prev) end
+    end
+    for _, q in ipairs(qids) do
+        if not inLog[q] then out.notAccepted = out.notAccepted + 1 end
+    end
+    return out
+end
+
 local function RefreshGearScore()
     local MSC = _G.MSC
     local weights, specKey = GetJudgeWeights()
@@ -706,6 +778,20 @@ local function GetXPData()
     return currentXP, maxXP, remainingXP, xpPerHour, timeToLevelStr, avgKillXP, killsToLevel, avgQuestXP, questsToLevel, timePlayed
 end
 
+-- This session's XP per hour for other addons (the Leveling Guide shows it in its footer), nil until there is data
+function SGJ_XP_GetXPPerHour()
+    if not sessionStarted or totalXPGainedSession <= 0 or (GetTime() - sessionStartTime) < 60 then return nil end
+    local _, _, _, xpPerHour = GetXPData()
+    return xpPerHour
+end
+
+local function FormatDuration(hours)
+    local h = math.floor(hours)
+    local m = math.floor((hours - h) * 60 + 0.5)
+    if h > 0 then return string.format(L["%dh %dm"], h, m) end
+    return string.format(L["%d min"], math.max(1, m))
+end
+
 -- Rested XP doubles kill XP until the pool is spent, so it covers 2x its size in earned XP
 local function GetRestedPlan(remainingXP)
     local restedXP = GetXPExhaustion() or 0
@@ -777,6 +863,45 @@ local function BuildInfoLines()
         end
         if readyQuests.upgrades > 0 then
             Single(string.format(readyQuests.upgrades == 1 and L["%d of them rewards an upgrade"] or L["%d of them reward an upgrade"], readyQuests.upgrades), 0.2, 1, 0.2)
+        end
+    end
+
+    -- Sharpie's Leveling Guide: upcoming turn-ins, its XP goal, the chapter
+    if _G.SharpiesLevelingGuideAPI and (guideTurnins.count > 0 or guideTurnins.notAccepted > 0 or guideGoal or guideChapter) then
+        Blank()
+        Single(L["Leveling Guide"], 0.25, 0.85, 1)
+        if guideTurnins.count > 0 or guideTurnins.notAccepted > 0 then
+            local right = string.format(L["+%d XP (%.0f%% of a level)"], guideTurnins.xp, (guideTurnins.xp / maxXP) * 100)
+            Double(string.format(L["Turn-ins, next %d steps:"], GUIDE_LOOKAHEAD), right, 1, 0.82, 0)
+            if guideTurnins.notAccepted > 0 then
+                Single(string.format(guideTurnins.notAccepted == 1 and L["+%d quest not picked up yet"] or L["+%d quests not picked up yet"], guideTurnins.notAccepted), 0.6, 0.6, 0.6)
+            end
+            -- only when the guide's turn-ins are what tips it (the ready ones say so on their own)
+            if guideTurnins.xp > 0 and readyQuests.xp < remaining and readyQuests.xp + guideTurnins.xp >= remaining then
+                Single(L["Those turn-ins level you up!"], 0.2, 1, 0.2)
+            end
+        end
+        if guideGoal then
+            local level = UnitLevel("player")
+            local right
+            if guideGoal.level == level then
+                local need = math.max(0, (guideGoal.xp or 0) - current)
+                right = string.format(L["%d XP to go"], need)
+                if xpPerHour > 0 and need > 0 then right = right .. "  (~" .. FormatDuration(need / xpPerHour) .. ")" end
+            elseif guideGoal.level == level + 1 then
+                right = string.format(L["%d XP to go"], remaining + (guideGoal.xp or 0))
+                if xpPerHour > 0 then right = right .. "  (~" .. FormatDuration((remaining + (guideGoal.xp or 0)) / xpPerHour) .. ")" end
+            else
+                right = string.format(L["%d levels away"], guideGoal.level - level)
+            end
+            Double(string.format(L["Guide goal: level %d"], guideGoal.level), right, 0.25, 0.85, 1)
+        end
+        if guideChapter then
+            local right = string.format(L["%d steps left"], guideChapter.stepsLeft)
+            if guideChapter.secondsPerStep then
+                right = right .. "  (~" .. FormatDuration(guideChapter.stepsLeft * guideChapter.secondsPerStep / 3600) .. ")"
+            end
+            Double(L["Chapter:"], right, 0.8, 0.8, 0.8)
         end
     end
 
@@ -937,7 +1062,7 @@ local function UpdateBar()
     if restedXP > 0 then
         SGJ_XP.Bar:SetStatusBarColor(unpack(SGJ_XP_DB.RestedColor))
         local r, g, b, a = unpack(SGJ_XP_DB.RestedColor)
-        SGJ_XP.RestedBar:SetStatusBarColor(r, g, b, (a or 1) * 0.4)
+        SGJ_XP.RestedBar:SetStatusBarColor(r, g, b, (a or 1) * 0.85)
         SGJ_XP.RestedBar:Show()
     else
         SGJ_XP.Bar:SetStatusBarColor(unpack(SGJ_XP_DB.NormalColor))
@@ -951,6 +1076,25 @@ local function UpdateBar()
         SGJ_XP.QuestBar:Show()
     else
         SGJ_XP.QuestBar:Hide()
+    end
+
+    -- the guide's next turn-ins, beyond the ready ones (a lighter shade of the quest colour)
+    if SGJ_XP_DB.ShowQuestProjection and SGJ_XP_DB.ShowGuideProjection ~= false and guideTurnins.xp > 0 then
+        SGJ_XP.GuideBar:SetMinMaxValues(0, maxXP)
+        SGJ_XP.GuideBar:SetValue(math.min(maxXP, currXP + readyQuests.xp + guideTurnins.xp))
+        SGJ_XP.GuideBar:SetStatusBarColor(unpack(SGJ_XP_DB.GuideColor or { 0.25, 0.85, 1.0, 0.45 }))
+        SGJ_XP.GuideBar:Show()
+    else
+        SGJ_XP.GuideBar:Hide()
+    end
+    -- the guide's XP goal, when it falls on this level
+    if guideGoal and guideGoal.level == UnitLevel("player") and (guideGoal.xp or 0) > currXP and maxXP > 0 then
+        SGJ_XP.GoalMark:ClearAllPoints()
+        SGJ_XP.GoalMark:SetHeight(SGJ_XP:GetHeight())
+        SGJ_XP.GoalMark:SetPoint("LEFT", SGJ_XP.Bar, "LEFT", SGJ_XP:GetWidth() * math.min(1, guideGoal.xp / maxXP) - 1, 0)
+        SGJ_XP.GoalMark:Show()
+    else
+        SGJ_XP.GoalMark:Hide()
     end
 
     local pct = (maxXP > 0) and ((currXP / maxXP) * 100) or 0
@@ -982,7 +1126,13 @@ end
 local function RefreshQuestData()
     if InCombatLockdown() then return end
     readyQuests = ScanReadyQuests()
+    guideTurnins = ScanGuide()
     UpdateBar()
+end
+
+-- the Leveling Guide calls this when its step changes
+function SGJ_XP_OnGuideChanged()
+    Debounce("guide", 0.5, RefreshQuestData)
 end
 
 -- Level-up gear check: runs once the main addon has re-detected the new level's profile
@@ -1125,12 +1275,14 @@ SGJ_XP:SetScript("OnEvent", function(self, event, ...)
             if SGJ_XP_DB.TickColor == nil then SGJ_XP_DB.TickColor = {0.0, 0.0, 0.0, 0.8} end     -- Black
             if SGJ_XP_DB.TextColor == nil then SGJ_XP_DB.TextColor = {1.0, 1.0, 1.0, 1.0} end     -- White
             if SGJ_XP_DB.QuestColor == nil then SGJ_XP_DB.QuestColor = {1.0, 0.82, 0.0, 0.45} end -- Translucent Gold
+            if SGJ_XP_DB.GuideColor == nil then SGJ_XP_DB.GuideColor = {0.25, 0.85, 1.0, 0.45} end -- Translucent sky blue (Leveling Guide)
             if SGJ_XP_DB.ShowXPBar == nil then SGJ_XP_DB.ShowXPBar = true end
             if SGJ_XP_DB.ShowStatsBox == nil then SGJ_XP_DB.ShowStatsBox = false end
             if SGJ_XP_DB.ShowUnlocks == nil then SGJ_XP_DB.ShowUnlocks = true end
             if SGJ_XP_DB.DingAlert == nil then SGJ_XP_DB.DingAlert = true end
             if SGJ_XP_DB.ShowBandWarning == nil then SGJ_XP_DB.ShowBandWarning = true end
             if SGJ_XP_DB.ShowQuestProjection == nil then SGJ_XP_DB.ShowQuestProjection = true end
+            if SGJ_XP_DB.ShowGuideProjection == nil then SGJ_XP_DB.ShowGuideProjection = true end
 
             -- Apply Saved Data
             SGJ_XP:SetSize(SGJ_XP_DB.XPBarWidth, SGJ_XP_DB.XPBarHeight)
@@ -1488,7 +1640,11 @@ local function BuildXPOptionsTab(parent)
     local cNormal = CreateColorSwatch(L["Normal Bar Color"], "NormalColor", colorHdr, 2, HGAP - 9, UpdateBar)
     local cRested = CreateColorSwatch(L["Rested Bar Color"], "RestedColor", cNormal, 0, -12, UpdateBar)
     local cQuest = CreateColorSwatch(L["Quest Turn-In Color"], "QuestColor", cRested, 0, -12, UpdateBar)
-    local cTicks = CreateColorSwatch(L["Milestone Ticks"], "TickColor", cQuest, 0, -12, UpdateTicks)
+    local cAbove = cQuest
+    if _G.SharpiesLevelingGuideAPI then
+        cAbove = CreateColorSwatch(L["Leveling Guide Turn-In Color"], "GuideColor", cQuest, 0, -12, UpdateBar)
+    end
+    local cTicks = CreateColorSwatch(L["Milestone Ticks"], "TickColor", cAbove, 0, -12, UpdateTicks)
     CreateColorSwatch(L["Text Color"], "TextColor", cTicks, 0, -12, UpdateBar)
 
     -- ==========================================
@@ -1506,7 +1662,11 @@ local function BuildXPOptionsTab(parent)
     local UnlocksBox = CreateGearToggle(L["Show Level-Locked Upgrades"], "ShowUnlocks", rightSub, UpdateBar)
     local DingBox = CreateGearToggle(L["Level-Up Gear Alert"], "DingAlert", UnlocksBox)
     local BandBox = CreateGearToggle(L["Warn Before Weights Change"], "ShowBandWarning", DingBox)
-    CreateGearToggle(L["Show Quest Turn-In Projection"], "ShowQuestProjection", BandBox, UpdateBar)
+    local QuestBox = CreateGearToggle(L["Show Quest Turn-In Projection"], "ShowQuestProjection", BandBox, UpdateBar)
+    -- only with Sharpie's Leveling Guide loaded: its next turn-ins on the bar
+    if _G.SharpiesLevelingGuideAPI then
+        CreateGearToggle(L["Show Leveling Guide Turn-Ins"], "ShowGuideProjection", QuestBox, UpdateBar)
+    end
 
     _G.MSC.ViewXPTracker = f
 end

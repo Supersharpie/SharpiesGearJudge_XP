@@ -1,13 +1,13 @@
 # Sharpie's Gear Judge - XP Bar
 
-**Version 1.1.9** | Requires **Sharpie's Gear Judge** | Works on **WoW Forever**, **Classic Era** and **TBC Anniversary**
+**Version 1.2.0** | Requires **Sharpie's Gear Judge** | Works on **WoW Forever**, **Classic Era** and **TBC Anniversary**
 
 A lightweight, gear-aware experience bar plugin built for **Sharpie's Gear Judge (SGJ)**.
 
 ## 🌟 Features
 
 - **Dynamic Tracking**: Tracks your current experience, with optional milestone ticks or classic 20-segment brackets.
-- **Classic Rested Tail**: A translucent blue "tail" beyond your current XP shows exactly where your Rested XP ends.
+- **Rested Strip**: A blue strip along the bottom of the bar shows exactly where your Rested XP ends.
 - **Precision Tooltips**: Hover the bar for current XP, XP remaining, Rested XP (how much of the level it covers and roughly how many kills it lasts), and session stats: session time, XP per hour, estimated time to level, and kill and quest XP.
 - **Standalone Stats Box**: Optionally show everything from the tooltip in a box of its own. Shift-click it to reset the session. The session carries on through a `/reload`; logging in starts a new one.
 - **Native Integration**: Ties into the core SharpiesGearJudge addon for a cohesive HUD experience.
@@ -20,11 +20,18 @@ A lightweight, gear-aware experience bar plugin built for **Sharpie's Gear Judge
 - **Quest Turn-In Projection**: A gold section on the bar shows where your completed quests will take you, and the tooltip says which of them reward an upgrade and whether turning them in will level you. Works on WoW Forever too.
 - **Gear Score Tracking**: Your SGJ character score and how much it has grown this level, logged per level for each character.
 
+### 🗺️ Sharpie's Leveling Guide (WoW Forever)
+With **Sharpie's Leveling Guide** installed:
+- **The guide's next turn-ins**: a sky-blue section on the bar shows where the quests the guide sends you to next will take you.
+- **The guide's level goal**: a marker on the bar, with the XP and the time left to get there.
+- **Chapter progress**: the steps left in the guide's chapter and about how long they will take.
+- **One XP per hour**: the guide shows the bar's, so both agree.
+
 ## 🎛️ Options
 
 Open Sharpie's Gear Judge (`/sgj`) and click the **XP Tracker** tab:
 - **What the bar shows and when**: show the main bar, the standalone stats box, milestone ticks or 20-segment brackets, hide the Blizzard XP bar, auto-hide during combat, lock frames, and the bar text (both, raw XP, percent or none).
-- **Size and Look**: bar width, height and background opacity, plus normal, rested, quest turn-in and text colors.
+- **Size and Look**: bar width, height and background opacity, plus normal, rested, quest turn-in, Leveling Guide turn-in and text colors.
 - **Gear Judge Integration**: turn each gear-aware feature on or off.
 
 ## 🌍 Translations
