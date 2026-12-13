@@ -1136,7 +1136,18 @@ function SGJ_XP_OnGuideChanged()
 end
 
 -- Level-up gear check: runs once the main addon has re-detected the new level's profile
+local dingToken = 0
 local function RunDingCheck(oldLevel, newLevel)
+    -- A ding mid-fight: the full bag check waits for combat to end (like RefreshGearData).
+    if InCombatLockdown() then
+        local f = CreateFrame("Frame")
+        f:RegisterEvent("PLAYER_REGEN_ENABLED")
+        f:SetScript("OnEvent", function(self)
+            self:UnregisterAllEvents()
+            RunDingCheck(oldLevel, newLevel)
+        end)
+        return
+    end
     local MSC = _G.MSC
     if MSC and MSC.BumpScoringRevision then MSC:BumpScoringRevision() end
     local locked, ready = ScanBagUpgrades(oldLevel)
@@ -1179,7 +1190,10 @@ local function RunDingCheck(oldLevel, newLevel)
         SGJ_Ding:SetPoint("TOP", UIParent, "TOP", 0, -150)
     end
     SGJ_Ding:Show()
-    C_Timer.After(15, function() SGJ_Ding:Hide() end)
+    -- Two dings close together: only the latest popup's timer hides it.
+    dingToken = dingToken + 1
+    local token = dingToken
+    C_Timer.After(15, function() if token == dingToken then SGJ_Ding:Hide() end end)
 end
 
 -- Bar tooltip (same lines as the stats box)
@@ -1683,5 +1697,35 @@ TabInjector:SetScript("OnEvent", function()
             BuildXPOptionsTab,                              -- The function we just wrote above
             "ViewXPTracker"                                 -- The string key linking to the frame
         )
+    end
+    -- The Gear Judge Home page's card (core 3.12.0): XP, rested XP and, once the session has some XP, the pace
+    if _G.MSC and _G.MSC.AddHomeBlock then
+        _G.MSC.AddHomeBlock({ key = "xp", title = L["XP Tracker"], color = "Blue", order = 50, icon = "Interface\\Icons\\Spell_Holy_MagicalSentry", update = function(card)
+            if IsAtMaxLevel() then return false end
+            local current, maxXP, remaining, xpPerHour, timeToLevelStr = GetXPData()
+            local rested = GetXPExhaustion and GetXPExhaustion()
+            local text = string.format("%d / %d (%.0f%%)", current, maxXP, maxXP > 0 and current / maxXP * 100 or 0)
+            -- 1.3.0 with core 3.12.0: XP as a bar, rested XP as the lighter piece after it
+            if card.Bar then card:Bar(L["Current XP:"], current, maxXP, text, rested) else card:Line(L["Current XP:"], text) end
+            card:Line(L["Remaining:"], tostring(remaining))
+            if rested and rested > 0 then card:Line(L["Rested XP:"], tostring(rested)) end
+            if SGJ_XP_GetXPPerHour() then
+                card:Line(L["Overall XP / Hour:"], string.format("%.0f", xpPerHour))
+                card:Line(L["Est. Time to Level:"], timeToLevelStr)
+            end
+            return true
+        end })
+    end
+    -- The Gear Judge minimap button's tooltip (core 3.12.0): XP to the next level and, once this session has
+    -- some XP to go on, how long that takes at its pace.
+    if _G.MSC and _G.MSC.AddLauncherTooltipLines then
+        _G.MSC.AddLauncherTooltipLines(function(tooltip)
+            if IsAtMaxLevel() then return end
+            local _, _, remaining, _, timeToLevelStr = GetXPData()
+            tooltip:AddDoubleLine(L["XP Tracker"], string.format(L["%d XP to go"], remaining), 1, 1, 1, 0.6, 0.8, 1)
+            if SGJ_XP_GetXPPerHour() then
+                tooltip:AddDoubleLine(L["Est. Time to Level:"], timeToLevelStr, 0.8, 0.8, 0.8, 0.6, 0.8, 1)
+            end
+        end)
     end
 end)

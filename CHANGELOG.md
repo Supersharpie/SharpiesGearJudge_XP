@@ -1,5 +1,15 @@
 # Sharpie's Gear Judge [XP Bar] - Version History
 
+## 🚀 v1.3.0
+
+### ✨ New
+- The Gear Judge minimap button's tooltip shows the XP to your next level and, once the session has some XP, the time to level (needs core 3.12.0).
+- An **XP Tracker** card on the Gear Judge Home page: XP, rested XP, XP per hour and time to level (needs core 3.12.0). Your XP shows as a bar, with rested XP as a lighter piece after it.
+
+### 🐛 Fixes
+- A level-up in combat waits until the fight ends to check your bags.
+- Two level-ups close together: the second Ding popup no longer closes early.
+
 ## 🚀 v1.2.0
 
 ### ✨ New

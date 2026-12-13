@@ -1,6 +1,6 @@
 # Sharpie's Gear Judge - XP Bar
 
-**Version 1.2.0** | Requires **Sharpie's Gear Judge** | Works on **WoW Forever**, **Classic Era** and **TBC Anniversary**
+**Version 1.3.0** | Requires **Sharpie's Gear Judge** | Works on **WoW Forever**, **Classic Era** and **TBC Anniversary**
 
 A lightweight, gear-aware experience bar plugin built for **Sharpie's Gear Judge (SGJ)**.
 
@@ -10,7 +10,7 @@ A lightweight, gear-aware experience bar plugin built for **Sharpie's Gear Judge
 - **Rested Strip**: A blue strip along the bottom of the bar shows exactly where your Rested XP ends.
 - **Precision Tooltips**: Hover the bar for current XP, XP remaining, Rested XP (how much of the level it covers and roughly how many kills it lasts), and session stats: session time, XP per hour, estimated time to level, and kill and quest XP.
 - **Standalone Stats Box**: Optionally show everything from the tooltip in a box of its own. Shift-click it to reset the session. The session carries on through a `/reload`; logging in starts a new one.
-- **Native Integration**: Ties into the core SharpiesGearJudge addon for a cohesive HUD experience.
+- **Native Integration**: Ties into the core SharpiesGearJudge addon for a cohesive HUD experience. The Gear Judge minimap button's tooltip shows your XP to go and time to level, and the Home page has an XP card.
 
 ### ⚔️ Gear-Aware Leveling
 - **Upgrades Waiting in Your Bags**: See which bag items SGJ rates as upgrades once you reach their level, looking up to 5 levels ahead. The next one shows as an icon at the end of the bar.
